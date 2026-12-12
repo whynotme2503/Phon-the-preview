@@ -7,3 +7,6 @@
    dưới đây). Đã xác nhận qua /api/health (db/admin/secret đều true) và D1 Console (đủ 3 bảng
    accounts/progress/visit_log) ngày 2026-12-11 trước khi trỏ sang. */
 const API='https://phon-the-dev.whynotme2503.workers.dev';
+
+/* Bản preview: bắt buộc đăng nhập mới thấy nội dung */
+const GATE=true;

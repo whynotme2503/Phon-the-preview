@@ -211,3 +211,9 @@ table th[colspan]{background:var(--accent-soft);color:var(--accent);font-size:.8
   .wd-box{padding:16px 16px 40px}
   .tabs button{padding:7px 10px}
 }
+
+/* Màn đăng nhập bắt buộc (GATE): ẩn thanh bên, căn giữa */
+body.gate .side{display:none}
+body.gate .app{grid-template-columns:minmax(0,1fr)}
+body.gate #main{max-width:30rem;margin:0 auto;width:100%}
+body.gate details>summary{cursor:pointer;margin-bottom:8px}

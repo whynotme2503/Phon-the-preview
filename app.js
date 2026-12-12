@@ -31,6 +31,10 @@ LISTEN.forEach(x=>(x.voc||[]).forEach(([w,py,vi])=>{if(!DICT.has(w))DICT.set(w,{
 const AKEY='tocfl-tai-khoan',ADMKEY='tocfl-quan-tri';
 /* Tài khoản đang đăng nhập trên thiết bị này, hoặc null nếu học không đăng nhập */
 let AU=null;try{AU=JSON.parse(localStorage.getItem(AKEY)||'null')}catch(e){}
+/* Bản preview đặt GATE=true trong config.js: chưa đăng nhập thì chỉ thấy màn đăng nhập. Không đặt thì web mở tự do như cũ. */
+const GATED=typeof GATE!=='undefined'&&GATE===true;
+const isAdmin=()=>!!localStorage.getItem(ADMKEY);
+const gateOpen=()=>!GATED||!!AU||isAdmin();
 /* Mỗi tài khoản giữ một bản tiến độ riêng trên máy, để hai người dùng chung máy không lẫn nhau */
 const dkey=()=>'tocfl-on-thi-v1'+(AU?':'+AU.code:'');
 const defaults=()=>({start:isoOf(today()),exam:'',done:{},srs:{},w:{},rt:{},ex:{},dr:{},q:{},hist:[],voice:'auto',rate:1,t:0});
@@ -228,9 +232,9 @@ let ui={unit:null,gloss:{},shown:{},vq:'',gq:'',def:null,wd:null,tab:{}};
 const ORD={};const ord=(k,n)=>ORD[k]||(ORD[k]=shuffle([...Array(n).keys()]));
 /* Đường dẫn: #sach, #sach/b5 (một cuốn), #bai/b5-3 (một bài). Đường dẫn cũ #lo-trinh chuyển sang #sach. */
 const routeArgs=()=>{const p=location.hash.slice(1).split('/').map(decodeURIComponent);if(p[0]==='lo-trinh')p[0]='sach';return p};
-const route=()=>{const h=routeArgs()[0];if(h==='bai'&&LESSONS[routeArgs()[1]])return 'bai';return NAV.some(n=>n[0]===h)?h:'hom-nay'};
+const route=()=>{const h=routeArgs()[0];if(GATED&&h==='quan-tri'&&!isAdmin())return 'hom-nay';if(h==='bai'&&LESSONS[routeArgs()[1]])return 'bai';return NAV.some(n=>n[0]===h)?h:'hom-nay'};
 const navOf=r=>r==='bai'?'sach':r;
-function render(){const r=route();
+function render(){document.body.classList.toggle('gate',!gateOpen());if(!gateOpen()){$('#main').innerHTML=vGate();return}const r=route();
   const dw=dueWords().length,dc=dueCards().length;
   $('#nav').innerHTML=navShown().map(([h,t])=>{const n=h==='on-tap'?dw:h==='chu-phon'?dc:0;return `<a href="#${h}" ${h===navOf(r)?'aria-current="page"':''}>${t}${n?`<b>${n}</b>`:''}</a>`}).join('');
   const m=$('#main');
@@ -240,6 +244,19 @@ function render(){const r=route();
 addEventListener('hashchange',()=>{if(sub&&sub.type==='mock'&&sub.stage!=='done'&&sub.stage!=='intro'){/* giữ bài thi */}else sub=null;ui.unit=null;ui.wd=null;renderWD();stopSpeak();
   if(route()==='bai'){const k=routeArgs()[1];if(S.last!==k){S.last=k;save()}}
   render();scrollTo(0,0)});
+
+/* ===== Màn đăng nhập bắt buộc (chỉ khi GATE=true) ===== */
+function vGate(){return `<header class="head"><p class="eyebrow">Bản thử nghiệm</p><h1>Huyen Dieu học Phồn</h1><p class="lead">Đăng nhập để vào học. Mã và mật khẩu do giáo viên cấp.</p></header>
+ <section class="card"><h2>Học viên</h2>
+  <label class="fld" for="in-code">Mã học viên<input id="in-code" autocomplete="username" spellcheck="false" placeholder="HP-____-____"></label>
+  <label class="fld" for="in-pw">Mật khẩu<input id="in-pw" type="password" autocomplete="current-password" spellcheck="false" placeholder="____-____"></label>
+  <p id="log-msg" class="warn" hidden></p>
+  <div class="row"><button class="btn" data-a="login">Đăng nhập</button></div></section>
+ <section class="card"><details><summary><b>Giáo viên</b></summary>
+  <label class="fld" for="g-adm">Mật khẩu quản trị<input id="g-adm" type="password" autocomplete="current-password"></label>
+  <p id="g-msg" class="warn" hidden></p>
+  <div class="row"><button class="btn sm" data-a="gadmin">Vào trang giáo viên</button></div></details></section>`}
+addEventListener('keydown',e=>{if(e.key!=='Enter'||gateOpen()||!e.target.matches||!e.target.matches('#in-code,#in-pw,#g-adm'))return;const b=document.querySelector(e.target.id==='g-adm'?'[data-a=gadmin]':'[data-a=login]');if(b)b.click()});
 
 /* ===== Khung chung: danh sách việc có thanh tiến độ ===== */
 const chip=t=>t.done?'<span class="chip ok">Hoàn thành</span>':t.was?'<span class="chip mid" title="Đã từng hoàn thành, nay có bài đọc mới">Có bài mới</span>':t.pc>0?`<span class="chip mid">Đang học ${Math.min(99,t.pc)}%</span>`:'<span class="chip">Chưa học</span>';
@@ -717,6 +734,9 @@ const ACT={
 
  /* --- quản trị --- */
  admin(){const v=$('#in-adm').value.trim();if(!v)return;adm.key=v;adm.msg='';adm.stats=null;render();admLoad()},
+ async gadmin(el){const v=$('#g-adm').value.trim();if(!v)return;el.disabled=true;adm.key=v;
+   try{const [s,l]=await Promise.all([admCall('stats'),admCall('list')]);adm.stats=s;adm.list=l.accounts;adm.msg='';localStorage.setItem(ADMKEY,v);location.hash='quan-tri';render()}
+   catch(e){adm.key='';el.disabled=false;const m=$('#g-msg');if(m){m.hidden=false;m.textContent=e.message}}},
  admload(){adm.msg='';admLoad()},
  admout(){adm={key:'',stats:null,list:null,created:null,msg:'',busy:false};localStorage.removeItem(ADMKEY);location.hash='hom-nay';render()},
  admhide(){adm.created=null;adm.cmode='new';render()},
